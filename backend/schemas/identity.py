@@ -68,10 +68,50 @@ class UserOut(BaseModel):
     department_id: uuid.UUID | None
     email: str
     full_name: str
+    job_title: str | None = None
+    phone: str | None = None
+    preferred_currency: str = "KES"
+    preferred_language: str = "en"
     status: str
     roles: list[str] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
+
+
+class ClientProfileOut(BaseModel):
+    id: uuid.UUID
+    organisation_id: uuid.UUID
+    organisation_name: str
+    organisation_slug: str
+    country_code: str
+    base_currency: str
+    department_id: uuid.UUID | None
+    department_name: str | None = None
+    cost_center: str | None = None
+    department_budget_allocated: Decimal | None = None
+    email: str
+    full_name: str
+    job_title: str | None = None
+    phone: str | None = None
+    preferred_currency: str
+    preferred_language: str
+    status: str
+    roles: list[str]
+    permissions: list[str]
+    created_at: dt.datetime
+
+
+class ClientProfileUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=200)
+    job_title: str | None = Field(default=None, max_length=120)
+    phone: str | None = Field(default=None, max_length=40)
+    preferred_currency: str | None = Field(default=None, min_length=3, max_length=3)
+    preferred_language: str | None = Field(default=None, min_length=2, max_length=16)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class LoginRequest(BaseModel):

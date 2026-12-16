@@ -226,3 +226,106 @@ def test_audit_chain_verification_and_tamper_detection(client, db_session_factor
     assert verify_bad.status_code == 200
     assert verify_bad.json()["chain_valid"] is False
     assert "mismatch" in verify_bad.json()["error"]
+
+
+def test_client_user_profile_update_password_change_and_agent_guard(client):
+    _org_id, admin_token = _bootstrap_org_and_login(client, "profile-ke", "admin@profile.co.ke")
+
+    dept = client.post(
+        "/api/v1/departments",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "code": "PROC",
+            "name": "Procurement",
+            "cost_center": "CC-PROC-01",
+            "budget_allocated": "1500000.00",
+            "budget_currency": "KES",
+        },
+    ).json()
+    client.post(
+        "/api/v1/users",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "email": "buyer@profile.co.ke",
+            "full_name": "Njeri Buyer",
+            "password": "OldPassword123!",
+            "department_id": dept["id"],
+            "role_names": ["requester"],
+        },
+    )
+    user_tok = client.post(
+        "/api/v1/auth/login",
+        json={"organisation_slug": "profile-ke", "email": "buyer@profile.co.ke", "password": "OldPassword123!"},
+    ).json()["access_token"]
+
+    # Read profile
+    me = client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {user_tok}"})
+    assert me.status_code == 200, me.text
+    assert me.json()["organisation_slug"] == "profile-ke"
+    assert me.json()["cost_center"] == "CC-PROC-01"
+    assert "requester" in me.json()["roles"]
+
+    # Update profile fields
+    upd = client.patch(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {user_tok}"},
+        json={
+            "full_name": "Njeri Wambui",
+            "job_title": "Senior Procurement Officer",
+            "phone": "+254712345678",
+            "preferred_currency": "USD",
+            "preferred_language": "sw",
+        },
+    )
+    assert upd.status_code == 200
+    assert upd.json()["full_name"] == "Njeri Wambui"
+    assert upd.json()["job_title"] == "Senior Procurement Officer"
+    assert upd.json()["preferred_currency"] == "USD"
+    assert upd.json()["preferred_language"] == "sw"
+
+    # Unsupported currency rejected
+    bad_cur = client.patch(
+        "/api/v1/users/me",
+        headers={"Authorization": f"Bearer {user_tok}"},
+        json={"preferred_currency": "EUR"},
+    )
+    assert bad_cur.status_code == 400
+    assert bad_cur.json()["error"]["code"] == "UNSUPPORTED_CURRENCY"
+
+    # Change password and verify new login works
+    pw = client.post(
+        "/api/v1/users/me/password",
+        headers={"Authorization": f"Bearer {user_tok}"},
+        json={"current_password": "OldPassword123!", "new_password": "NewPassword456!"},
+    )
+    assert pw.status_code == 200
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"organisation_slug": "profile-ke", "email": "buyer@profile.co.ke", "password": "NewPassword456!"},
+    )
+    assert new_login.status_code == 200
+
+    # Agent cannot access human client profile endpoint
+    agent = client.post(
+        "/api/v1/agents",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        json={
+            "agent_code": "PROC-P1",
+            "name": "Proc Agent",
+            "classification": "procurement",
+            "autonomy_level": "L1",
+            "capabilities": ["requisitions:read"],
+        },
+    ).json()
+    agent_tok = client.post(
+        "/api/v1/auth/agent-token",
+        json={
+            "organisation_slug": "profile-ke",
+            "agent_code": "PROC-P1",
+            "secret": agent["bootstrap_secret"],
+            "attestation_hash": agent["attestation_hash"],
+        },
+    ).json()["access_token"]
+    agent_me = client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {agent_tok}"})
+    assert agent_me.status_code == 403
+    assert agent_me.json()["error"]["code"] == "HUMAN_REQUIRED"

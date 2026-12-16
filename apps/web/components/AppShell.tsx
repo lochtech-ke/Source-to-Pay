@@ -19,6 +19,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingCart,
+  UserCircle2,
   Users,
 } from "lucide-react";
 import { apiFetch, clearStoredToken, getStoredToken, loginDemo } from "@/lib/api";
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/audit", label: "Audit", icon: Activity },
   { href: "/administration", label: "Administration", icon: Building2 },
+  { href: "/profile", label: "My Profile", icon: UserCircle2 },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -140,9 +142,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-3">
             {userEmail ? (
               <div className="flex items-center gap-2 text-xs">
-                <span className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">
+                <Link
+                  href="/profile"
+                  className="rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700 hover:bg-slate-200"
+                >
                   {userEmail}
-                </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => {

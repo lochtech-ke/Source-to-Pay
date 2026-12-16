@@ -11,10 +11,13 @@ from backend.core.errors import ProcuraError
 from backend.database.session import get_db
 from backend.models.identity import Department, Organisation, Role, User, UserRole
 from backend.schemas.identity import (
+    ClientProfileOut,
+    ClientProfileUpdate,
     DepartmentCreate,
     DepartmentOut,
     OrganisationCreate,
     OrganisationOut,
+    PasswordChangeRequest,
     UserCreate,
     UserOut,
 )
@@ -165,3 +168,45 @@ def list_users(
             )
         )
     return out
+
+
+@user_router.get("/me", response_model=ClientProfileOut)
+def get_my_client_profile(
+    actor: ActorContext = Depends(require_human),
+    db: Session = Depends(get_db),
+) -> dict:
+    return IdentityService.get_client_profile(db, user_id=actor.actor_id, organisation_id=actor.organisation_id)
+
+
+@user_router.patch("/me", response_model=ClientProfileOut)
+def update_my_client_profile(
+    body: ClientProfileUpdate,
+    actor: ActorContext = Depends(require_human),
+    db: Session = Depends(get_db),
+) -> dict:
+    return IdentityService.update_client_profile(
+        db,
+        user_id=actor.actor_id,
+        organisation_id=actor.organisation_id,
+        full_name=body.full_name,
+        job_title=body.job_title,
+        phone=body.phone,
+        preferred_currency=body.preferred_currency,
+        preferred_language=body.preferred_language,
+    )
+
+
+@user_router.post("/me/password")
+def change_my_password(
+    body: PasswordChangeRequest,
+    actor: ActorContext = Depends(require_human),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    IdentityService.change_user_password(
+        db,
+        user_id=actor.actor_id,
+        organisation_id=actor.organisation_id,
+        current_password=body.current_password,
+        new_password=body.new_password,
+    )
+    return {"status": "password_updated"}

@@ -16,6 +16,7 @@ from backend.core.security import (
     hash_password,
     utcnow,
     verify_agent_secret,
+    verify_password,
 )
 from backend.models.identity import (
     Agent,
@@ -355,3 +356,131 @@ class IdentityService:
         scopes = sorted({t for c in caps for t in c.allowed_tools})
         db.commit()
         return agent, cred, scopes
+
+    @staticmethod
+    def get_client_profile(db: Session, *, user_id: uuid.UUID, organisation_id: uuid.UUID) -> dict:
+        user = db.scalar(select(User).where(User.id == user_id, User.organisation_id == organisation_id))
+        org = db.scalar(select(Organisation).where(Organisation.id == organisation_id))
+        if not user or not org:
+            raise ProcuraError("USER_NOT_FOUND", "Client user profile not found", status_code=404)
+        dept = (
+            db.scalar(
+                select(Department).where(
+                    Department.id == user.department_id, Department.organisation_id == organisation_id
+                )
+            )
+            if user.department_id
+            else None
+        )
+        rows = db.execute(
+            select(Role.name, Permission.resource, Permission.action)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .outerjoin(Permission, Permission.role_id == Role.id)
+            .where(UserRole.user_id == user.id, Role.organisation_id == organisation_id)
+        ).all()
+        roles = sorted({r for r, _, _ in rows})
+        perms = sorted({f"{res}:{act}" for _, res, act in rows if res and act})
+        return {
+            "id": user.id,
+            "organisation_id": org.id,
+            "organisation_name": org.name,
+            "organisation_slug": org.slug,
+            "country_code": org.country_code,
+            "base_currency": org.base_currency,
+            "department_id": dept.id if dept else None,
+            "department_name": dept.name if dept else None,
+            "cost_center": dept.cost_center if dept else None,
+            "department_budget_allocated": dept.budget_allocated if dept else None,
+            "email": user.email,
+            "full_name": user.full_name,
+            "job_title": user.job_title,
+            "phone": user.phone,
+            "preferred_currency": user.preferred_currency,
+            "preferred_language": user.preferred_language,
+            "status": user.status,
+            "roles": roles,
+            "permissions": perms,
+            "created_at": user.created_at,
+        }
+
+    @staticmethod
+    def update_client_profile(
+        db: Session,
+        *,
+        user_id: uuid.UUID,
+        organisation_id: uuid.UUID,
+        full_name: str | None = None,
+        job_title: str | None = None,
+        phone: str | None = None,
+        preferred_currency: str | None = None,
+        preferred_language: str | None = None,
+    ) -> dict:
+        user = db.scalar(select(User).where(User.id == user_id, User.organisation_id == organisation_id))
+        org = db.scalar(select(Organisation).where(Organisation.id == organisation_id))
+        if not user or not org:
+            raise ProcuraError("USER_NOT_FOUND", "Client user profile not found", status_code=404)
+
+        changed: dict[str, str] = {}
+        if full_name is not None:
+            user.full_name = full_name.strip()
+            changed["full_name"] = user.full_name
+        if job_title is not None:
+            user.job_title = job_title.strip() or None
+            changed["job_title"] = user.job_title or ""
+        if phone is not None:
+            user.phone = phone.strip() or None
+            changed["phone"] = user.phone or ""
+        if preferred_currency is not None:
+            cur = preferred_currency.upper()
+            if cur not in org.supported_currencies:
+                raise ProcuraError(
+                    "UNSUPPORTED_CURRENCY",
+                    f"Currency '{cur}' is not enabled for {org.name}",
+                    status_code=400,
+                )
+            user.preferred_currency = cur
+            changed["preferred_currency"] = cur
+        if preferred_language is not None:
+            user.preferred_language = preferred_language.strip().lower()
+            changed["preferred_language"] = user.preferred_language
+
+        if changed:
+            AuditService.record(
+                db,
+                organisation_id=organisation_id,
+                actor_type="human",
+                actor_id=str(user.id),
+                event_type="client_profile_updated",
+                resource_type="user",
+                resource_id=str(user.id),
+                payload={"updated_fields": sorted(changed.keys())},
+            )
+            db.commit()
+        return IdentityService.get_client_profile(db, user_id=user_id, organisation_id=organisation_id)
+
+    @staticmethod
+    def change_user_password(
+        db: Session,
+        *,
+        user_id: uuid.UUID,
+        organisation_id: uuid.UUID,
+        current_password: str,
+        new_password: str,
+    ) -> None:
+        user = db.scalar(select(User).where(User.id == user_id, User.organisation_id == organisation_id))
+        if not user:
+            raise ProcuraError("USER_NOT_FOUND", "User not found", status_code=404)
+        if not verify_password(current_password, user.password_hash):
+            raise ProcuraError("INVALID_CURRENT_PASSWORD", "Current password is incorrect", status_code=401)
+        user.password_hash = hash_password(new_password)
+        AuditService.record(
+            db,
+            organisation_id=organisation_id,
+            actor_type="human",
+            actor_id=str(user.id),
+            event_type="user_password_changed",
+            resource_type="user",
+            resource_id=str(user.id),
+            payload={},
+        )
+        db.commit()

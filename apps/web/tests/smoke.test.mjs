@@ -21,6 +21,7 @@ test("All 14 required primary navigation routes exist in App Router", () => {
     "analytics",
     "audit",
     "administration",
+    "profile",
   ];
   for (const route of expectedRoutes) {
     const pagePath = path.join(webRoot, "app", "(console)", route, "page.tsx");
