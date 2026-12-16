@@ -1,0 +1,24 @@
+{
+  "sources": [
+    {
+      "platform": "Hugging Face",
+      "dataset": "Olive254/OGA_KE_ProcurementPlans",
+      "file": "hf_oga_ke_procurement_plan_2024_2025.csv"
+    },
+    {
+      "platform": "Hugging Face",
+      "dataset": "DevLCodes/three-way-matching-dataset",
+      "file": "hf_three_way_matching_sample.jsonl"
+    },
+    {
+      "platform": "GitHub",
+      "dataset": "timmKal01/ke-tenders-audit",
+      "file": "github_ke_ocds_releases.jsonl"
+    },
+    {
+      "platform": "Kaggle",
+      "dataset": "theworldbank/procurement-notices (filtered Country=Kenya)",
+      "file": "kaggle_worldbank_kenya_procurement.csv"
+    }
+  ]
+}

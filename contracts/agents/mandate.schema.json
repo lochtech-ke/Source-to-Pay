@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ProcuraMandateContract",
+  "type": "object",
+  "required": [
+    "mandate_reference",
+    "version",
+    "organisation_id",
+    "agent_id",
+    "permitted_categories",
+    "permitted_currencies",
+    "permitted_rails",
+    "valid_from",
+    "valid_until",
+    "status",
+    "limits",
+    "signature"
+  ],
+  "properties": {
+    "mandate_reference": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "organisation_id": { "type": "string", "format": "uuid" },
+    "agent_id": { "type": "string", "format": "uuid" },
+    "permitted_categories": { "type": "array", "items": { "type": "string" } },
+    "permitted_currencies": { "type": "array", "items": { "type": "string" } },
+    "permitted_rails": { "type": "array", "items": { "type": "string" } },
+    "status": { "type": "string", "enum": ["active", "revoked", "expired", "superseded"] },
+    "limits": {
+      "type": "object",
+      "required": ["currency", "max_per_transaction", "daily_limit", "monthly_limit", "aggregate_exposure_limit"],
+      "properties": {
+        "currency": { "type": "string" },
+        "max_per_transaction": { "type": "string" },
+        "daily_limit": { "type": "string" },
+        "monthly_limit": { "type": "string" },
+        "aggregate_exposure_limit": { "type": "string" }
+      }
+    },
+    "signature": { "type": "string" }
+  }
+}

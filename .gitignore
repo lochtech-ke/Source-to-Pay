@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+.env
+node_modules/
+apps/web/.next/
+apps/web/out/
+dist/
+build/
